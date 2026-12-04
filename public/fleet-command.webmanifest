@@ -1,0 +1,17 @@
+{
+  "id": "/command",
+  "name": "WTFD Fleet Command",
+  "short_name": "Fleet Command",
+  "start_url": "/command",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09111f",
+  "theme_color": "#09111f",
+  "icons": [
+    {
+      "src": "/fleet-command-apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "/live-fleet-gps",
+  "name": "WTFD Live Fleet GPS",
+  "short_name": "Live Fleet GPS",
+  "start_url": "/?liveGps=1",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#09111f",
+  "theme_color": "#09111f",
+  "icons": [
+    {
+      "src": "/live-fleet-gps-apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

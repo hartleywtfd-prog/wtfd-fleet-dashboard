@@ -37,6 +37,19 @@ export default {
         passThroughOnException: () => {} });
       return request.method === "HEAD" ? new Response(null, response) : response;
     }
-    return env.ASSETS.fetch(request);
+    // Install metadata applies only to the live GPS entry URL; preserve other dashboard views.
+    const asset = await env.ASSETS.fetch(request);
+    if (request.method === "GET" && url.pathname === "/" && url.searchParams.get("liveGps") === "1" &&
+        asset.ok && (asset.headers.get("Content-Type") || "").includes("text/html")) {
+      const headers = new Headers(asset.headers);
+      headers.set("Cache-Control", "no-store");
+      headers.delete("ETag");
+      headers.delete("Content-Length");
+      const response = new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+      return new HTMLRewriter().on("head", {
+        element(element) { element.append("<link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"/live-fleet-gps-apple-touch-icon.png\"><link rel=\"manifest\" href=\"/live-fleet-gps.webmanifest\"><meta name=\"apple-mobile-web-app-title\" content=\"Live Fleet GPS\"><meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"apple-mobile-web-app-status-bar-style\" content=\"default\">", { html: true }); }
+      }).transform(response);
+    }
+    return asset;
   }
 };
