@@ -18,7 +18,13 @@ export async function handleCad({request, env}, verify = verifyRecentIncident) {
       if (!env.COMMAND_CAD) throw new Error('CAD binding unavailable');
       data = await env.COMMAND_CAD.incidentResources(incident);
       if (data?.incidentLinked !== true) throw new Error('Invalid incident response');
-    } else {
+    } else if (env.COMMAND_CAD) {
+      try {
+        data = await env.COMMAND_CAD.overallResources();
+        if (data?.incidentLinked !== false || !Array.isArray(data.units)) throw Error('Invalid overall response');
+      } catch { data = null; }
+    }
+    if (!linked && !data) {
       const response = await fetch(ROOT + '/api/board', {redirect:'error',signal:AbortSignal.timeout(8000)});
       if (!response.ok) throw new Error('CAD unavailable');
       data = await response.json();
