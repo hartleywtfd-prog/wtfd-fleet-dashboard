@@ -1,14 +1,19 @@
+import {verifyRecentIncident} from './active911.js';
 // CAD incident association is internal RPC. Public fallback is redacted.
 const ROOT = 'https://cad.washingtontwpfire.org';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 const json = (body, status = 200) => Response.json(body, { status, headers });
-export async function onRequestGet({request, env}) {
+export async function onRequestGet(context) { return handleCad(context); }
+export async function handleCad({request, env}, verify = verifyRecentIncident) {
   const incident = new URL(request.url).searchParams.get('incident') || '';
   if (incident && !/^[A-Za-z0-9-]{1,64}$/.test(incident)) return json({error:'Invalid incident'},400);
-  // Explicit opt-in is required: protect this Pages endpoint before enabling.
-  const linked = !!incident && env.COMMAND_CAD_INCIDENT_LOOKUP === 'true';
+  // Only recent Active911-confirmed dispatches can reach the private CAD service.
+  let linked = false;
   try {
     let data;
+    if (incident && env.COMMAND_CAD_INCIDENT_LOOKUP === 'true') {
+      try { linked = await verify(env, incident); } catch { linked = false; }
+    }
     if (linked) {
       if (!env.COMMAND_CAD) throw new Error('CAD binding unavailable');
       data = await env.COMMAND_CAD.incidentResources(incident);
