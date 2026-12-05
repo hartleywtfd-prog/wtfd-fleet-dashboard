@@ -1,0 +1,8 @@
+# Incident Command 0.4.1 — CAD + Active911 integration
+- Existing Active911 dispatch workflow, manual entry, assignments, and CrewSense roster remain intact.
+- Public CAD board mode reads the existing redacted CAD feed and shows overall apparatus status for known units only. It cannot infer incident membership.
+- Exact association mode uses the existing protected CAD dashboard API. The Pages function must have CAD_READ_TOKEN (server-side secret) and COMMAND_CAD_INCIDENT_LOOKUP=true. Enable only after confirming appropriate access controls on the Pages project and authorization to expose the limited incident-to-unit association to its users. Never use the ingest token. No protected CAD token is sent to clients.
+- Exact lookup requires Active911 cadCode and CAD incident_id to be identical apart from case. No fuzzy or address matching is performed. If the identifiers differ, the board reports no match; use Active911/manual entry until an authoritative crosswalk exists.
+- Only exact matches add CAD units to the bank. Overall status never adds resources. Missing CAD rows and unhealthy/stale snapshots do not remove units. Assignment, PAR and command decisions remain with the IC.
+- CAD observations and source information are included in the CSV. An absent row is review-required, not proof of clearance.
+- Deployment acceptance: confirm CAD/Active911/CrewSense indicators; compare a real active incident with CAD and Active911; verify a mutual aid unit absent from CAD is retained; test network loss; verify a new dispatch does not replace the locked incident; test iPad layout. This is a pilot, not a replacement for established incident accountability procedures.

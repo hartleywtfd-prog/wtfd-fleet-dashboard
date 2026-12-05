@@ -218,8 +218,12 @@ export async function onRequestGet(context) {
       .filter(Boolean)
       .sort((a, b) => timestampValue(b) - timestampValue(a))[0];
 
+    const locked = new URL(context.request.url).searchParams.get('locked') || '';
+    const matching = locked ? alerts.filter(Boolean).map(normalizeAlert)
+      .filter(alert => String(alert.cadCode || alert.id).trim() === locked) : [];
     return jsonResponse({
-      alert: latest ? normalizeAlert(latest) : null
+      alert: latest ? normalizeAlert(latest) : null,
+      alerts: matching
     });
   } catch (error) {
     return jsonResponse(

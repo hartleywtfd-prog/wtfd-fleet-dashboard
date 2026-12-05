@@ -668,3 +668,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .76); backdrop-filter: blur(3px); }
 @media (max-width: 1099px) {
   .tools-menu-panel { position: fixed; right: 14px; top: 82px; width: min(300px, calc(100vw - 28px)); }
 }
+
+.unit-chip { flex-direction: column; gap: 2px; }
+.unit-feed-label { font-size: .65rem; font-weight: 600; letter-spacing: 0; }
+@media (max-width: 900px) { #cadFeedStatus, #feedStatus { display: inline; font-size: .62rem; } }
