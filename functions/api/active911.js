@@ -173,9 +173,11 @@ function normalizeAlert(alert) {
   };
 }
 
-export async function onRequestGet(context) {
-  try {
-    const accessToken = await getAccessToken(context.env);
+let recentCache = null, recentPending = null;
+export async function recentAlerts(env) {
+  if (recentCache && Date.now() - recentCache.at < 10000) return recentCache.alerts;
+  if (!recentPending) recentPending = (async () => {
+    const accessToken = await getAccessToken(env);
     const alertList = await active911Fetch(
       '/alerts?alert_minutes=180',
       accessToken
@@ -186,7 +188,7 @@ export async function onRequestGet(context) {
       : [];
 
     if (!references.length) {
-      return jsonResponse({ alert: null });
+      return [];
     }
 
     // Active911 does not document collection ordering, so inspect
@@ -214,6 +216,24 @@ export async function onRequestGet(context) {
       })
     );
 
+
+    const valid = alerts.filter(Boolean);
+    recentCache = {at:Date.now(),alerts:valid};
+    return valid;
+  })().finally(() => {recentPending = null;});
+  return recentPending;
+}
+export async function verifyRecentIncident(env, incident) {
+  const now = Date.now();
+  return (await recentAlerts(env)).some(alert => {
+    const at = timestampValue(alert);
+    return at > now - 180*60*1000 && at <= now + 60000 &&
+      String(alert.cad_code || '').trim().toUpperCase() === incident.toUpperCase();
+  });
+}
+export async function onRequestGet(context) {
+  try {
+    const alerts = await recentAlerts(context.env);
     const latest = alerts
       .filter(Boolean)
       .sort((a, b) => timestampValue(b) - timestampValue(a))[0];
