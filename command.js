@@ -1705,21 +1705,38 @@
     render();
   }
 
-  function endIncident() {
+  function openEndIncidentDialog() {
     const incident = state.incident;
     if (!incident) return;
-    if (incident.mayday && !incident.mayday.resolvedAt) {
-      window.alert('Resolve the active MAYDAY before ending command.');
-      return;
-    }
+    const activeMayday = incident.mayday && !incident.mayday.resolvedAt;
+    const requiredOpen = incident.benchmarks.filter(item => item.policyStatus === 'required' && !benchmarkResolved(item));
+    $('endIncidentBlockMessage').hidden = !activeMayday;
+    $('endIncidentBlockMessage').textContent = activeMayday ? 'Incident termination is blocked while a MAYDAY is active.' : '';
+    $('endIncidentWarning').hidden = requiredOpen.length === 0;
+    $('endIncidentWarning').textContent = requiredOpen.length
+      ? requiredOpen.length + ' required benchmark(s) remain open. Complete or document applicability before termination.'
+      : '';
+    $('confirmEndIncident').disabled = Boolean(activeMayday);
+    $('endIncidentDialog').showModal();
+  }
+
+  function endIncident(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const incident = state.incident;
+    if (!incident || (incident.mayday && !incident.mayday.resolvedAt)) return;
+    if (!form.checkValidity()) { form.reportValidity(); return; }
     state.restoredReviewKey = null;
-    incident.log.unshift({ at: nowIso(), message: 'Command ended and incident cleared', type: 'termination' });
+    completeBenchmarkRecord(incident, 'accountability_active', 'Final PAR', false);
+    incident.log.unshift({ at: nowIso(), message: 'Incident objectives achieved; hazards addressed; final accountability confirmed; command terminated', type: 'termination' });
     incident.closedAt = nowIso();
     try { localStorage.setItem(LAST_CLOSED_KEY, JSON.stringify(incident)); } catch (_) {}
     state.incident = null;
     state.selectedUnit = '';
     persist();
     hidePendingAlert();
+    form.reset();
+    $('endIncidentDialog').close();
     render();
   }
 
@@ -1858,7 +1875,10 @@
     $('closeTransferButton').addEventListener('click', () => $('transferCommandDialog').close());
     $('cancelTransferButton').addEventListener('click', () => $('transferCommandDialog').close());
 
-    $('clearIncidentButton').addEventListener('click', endIncident);
+    $('clearIncidentButton').addEventListener('click', openEndIncidentDialog);
+    $('endIncidentForm').addEventListener('submit', endIncident);
+    $('closeEndIncidentButton').addEventListener('click', () => $('endIncidentDialog').close());
+    $('cancelEndIncidentButton').addEventListener('click', () => $('endIncidentDialog').close());
 
     $('dismissDispatchButton').addEventListener('click', hidePendingAlert);
     $('viewDispatchButton').addEventListener('click', () => {
