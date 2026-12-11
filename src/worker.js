@@ -1,6 +1,7 @@
 // Worker adapter for the existing Cloudflare Pages Functions.
 // Preserve the original API implementations while serving static files via ASSETS.
 import { onRequestGet as active911 } from "../functions/api/active911.js";
+import { onRequestGet as command_cad } from "../functions/api/command-cad.js";
 import { onRequestGet as crewsense } from "../functions/api/crewsense.js";
 import { onRequestGet as dashboard_compare } from "../functions/api/dashboard-compare.js";
 import { onRequestGet as dashboard_v2 } from "../functions/api/dashboard-v2.js";
@@ -10,6 +11,7 @@ import { onRequestGet as sync } from "../functions/api/sync.js";
 
 const getHandlers = {
   "/api/active911": active911,
+  "/api/command-cad": command_cad,
   "/api/crewsense": crewsense,
   "/api/dashboard-compare": dashboard_compare,
   "/api/dashboard-v2": dashboard_v2,

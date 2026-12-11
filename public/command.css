@@ -668,3 +668,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .76); backdrop-filter: blur(3px); }
 @media (max-width: 1099px) {
   .tools-menu-panel { position: fixed; right: 14px; top: 82px; width: min(300px, calc(100vw - 28px)); }
 }
+
+.unit-chip { flex-direction: column; gap: 2px; }
+.unit-feed-label { font-size: .65rem; font-weight: 600; letter-spacing: 0; }
+@media (max-width: 900px) { #cadFeedStatus, #feedStatus { display: inline; font-size: .62rem; } }
+
+/* Restored command is never silently replaced. Keep the review above the workspace. */
+.restored-incident-banner { position: static; flex: 0 0 auto; }
+.restored-incident-banner .button-row { flex-wrap: wrap; }
+.header-status #cadFeedStatus { display: inline-block; max-width: 220px; }
+@media (max-width: 680px) {
+  .header-status #cadFeedStatus { max-width: 140px; font-size: .65rem; }
+}
