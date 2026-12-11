@@ -6,6 +6,7 @@
   const LAST_CLOSED_KEY = 'wtfd-last-closed-command-v2';
   const LAST_SWITCHED_KEY = 'wtfd-last-switched-command-v1';
   const POLL_MS = 5000;
+  const RESTORED_REVIEW_MS = 180 * 60 * 1000;
   const DASHBOARD_CONFIG = window.WTFD_DASHBOARD_CONFIG || {};
   const CREWSENSE_URL = DASHBOARD_CONFIG.crewSenseApiUrl || '/api/crewsense';
   const CREWSENSE_REFRESH_MS = DASHBOARD_CONFIG.crewSenseRefreshMs || 30 * 60 * 1000;
@@ -221,6 +222,7 @@
 
   const state = {
     incident: null,
+    restoredReviewKey: null,
     latestAlert: null,
     pendingAlert: null,
     selectedUnit: '',
@@ -694,6 +696,7 @@
     ensurePolicyContent(incident, incident.profile);
     completeBenchmarkRecord(incident, 'command_established', 'System', false);
     state.incident = incident;
+    state.restoredReviewKey = null;
     state.pendingAlert = null;
     state.selectedUnit = '';
     resetPages();
@@ -775,9 +778,35 @@
     try {
       if (state.incident) localStorage.setItem(STORAGE_KEY, JSON.stringify(state.incident));
       else localStorage.removeItem(STORAGE_KEY);
+      // Do not resurrect a migrated incident after the commander ends it.
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch (error) {
       console.warn('Unable to save incident board state', error);
     }
+  }
+
+  function restoredIncidentNeedsReview(incident, now = Date.now()) {
+    const started = parseTimestamp(incident?.commandStartedAt || incident?.startedAt || incident?.received);
+    return Boolean(incident?.key) && (!Number.isFinite(started) || now - started >= RESTORED_REVIEW_MS);
+  }
+
+  function renderRestoredReview() {
+    const incident = state.incident;
+    const visible = Boolean(incident && state.restoredReviewKey === incident.key);
+    $('restoredIncidentBanner').hidden = !visible;
+    if (!visible) return;
+    $('restoredIncidentSummary').textContent = 'Saved incident: ' + (incident.description || 'Incident') +
+      ' • ' + (incident.cadCode || 'Manual incident') + ' • ' + elapsedText(incident.startedAt) +
+      ' elapsed. Verify this is still your active incident before proceeding.';
+    const latest = state.latestAlert;
+    $('reviewLatestFromRestore').disabled = !latest || incidentKey(latest) === incident.key;
+  }
+
+  function acknowledgeRestoredIncident() {
+    if (!state.incident || state.restoredReviewKey !== state.incident.key) return;
+    state.restoredReviewKey = null;
+    logEntry('Commander confirmed resuming the saved incident', 'system');
+    render();
   }
 
   function restore() {
@@ -786,6 +815,7 @@
       const legacy = current || JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) || 'null');
       if (legacy?.key) {
         state.incident = migrateIncident(legacy);
+        if (restoredIncidentNeedsReview(state.incident)) state.restoredReviewKey = state.incident.key;
         persist();
       }
     } catch (error) {
@@ -1132,8 +1162,8 @@
   }
 
   function pageSizeFor(key) {
-    const dispatchBannerVisible = Boolean(state.pendingAlert && !$('newDispatchBanner').hidden);
-    if (key === 'assignment' && dispatchBannerVisible) return 6;
+    const dispatchBannerVisible = Boolean(state.pendingAlert && !$('newDispatchBanner').hidden) || Boolean(state.incident && state.restoredReviewKey === state.incident.key);
+    if (key === 'assignment' && dispatchBannerVisible) return Math.min(PAGE_SIZES.assignment, 4);
     if (key !== 'benchmark') return PAGE_SIZES[key];
     const bankCount = state.incident?.units.filter(unit => unit.assignmentId === 'bank' && unit.status !== 'released').length || 0;
     if (dispatchBannerVisible || bankCount > PAGE_SIZES.bank) return 2;
@@ -1305,6 +1335,7 @@
 
   function render() {
     const active = Boolean(state.incident);
+    renderRestoredReview();
     $('emptyState').hidden = active;
     $('incidentWorkspace').hidden = !active;
     if (!active) {
@@ -1477,6 +1508,16 @@
     $('newDispatchBanner').hidden = true;
   }
 
+  function cadIndicator(data, incident) {
+    if (!data.incidentLinked) return incident
+      ? {text:'● CAD ONLINE · NOT LINKED', style:'connecting', detail:'Live overall status only; CAD has not verified this incident. No CAD apparatus are added.'}
+      : {text:'● CAD ONLINE · STATUS ONLY', style:'online', detail:'Live overall CAD status; no incident selected.'};
+    if (!(data.units || []).some(u => u.presentInLatestSnapshot && u.assigned)) {
+      return {text:'● CAD LOOKUP · NO ASSIGNED UNITS', style:'connecting', detail:'Exact incident lookup returned no current assigned units. Active911 and manual resources remain on the board.'};
+    }
+    return {text:'● CAD LINKED', style:'online', detail:'Current CAD apparatus assignments matched to this incident.'};
+  }
+
   async function pollCad() {
     if (state.cadBusy || document.visibilityState === 'hidden') return;
     state.cadBusy = true;
@@ -1489,10 +1530,13 @@
       if (!response.ok) throw Error('CAD unavailable');
       const data = await response.json();
       if (!Array.isArray(data.units) || !cadFresh(data)) throw Error('CAD stale');
+      if (state.incident !== incident) return;
       const wasLive = state.cadLive;
       state.cadLive = true;
-      indicator.textContent = data.incidentLinked ? (data.units.some(u => u.presentInLatestSnapshot) ? '● CAD LINKED' : '● CAD NO MATCH') : '● CAD STATUS ONLY';
-      indicator.className = 'feed-status online';
+      const status = cadIndicator(data, incident);
+      indicator.textContent = status.text;
+      indicator.className = 'feed-status ' + status.style;
+      indicator.title = status.detail;
       if (incident && state.incident === incident && state.incident.key === key) {
         const result = mergeCadUnits(incident,data);
         if (result.added.length) {
@@ -1508,6 +1552,7 @@
       state.cadLive = false;
       indicator.textContent = '● CAD OFFLINE / STALE';
       indicator.className = 'feed-status offline';
+      indicator.title = 'CAD could not be verified as current. Retain existing apparatus and verify independently.';
       if (wasLive && state.incident) render();
     } finally { state.cadBusy = false; }
   }
@@ -1525,6 +1570,7 @@
       $('feedStatus').className = 'feed-status online';
       if (!alert?.id) return;
       state.latestAlert = alert;
+      renderRestoredReview();
       if (!state.incident) render();
       else {
         const matching = ([alert, ...(Array.isArray(data.alerts) ? data.alerts : [])])
@@ -1662,6 +1708,11 @@
   function endIncident() {
     const incident = state.incident;
     if (!incident) return;
+    if (incident.mayday && !incident.mayday.resolvedAt) {
+      window.alert('Resolve the active MAYDAY before ending command.');
+      return;
+    }
+    state.restoredReviewKey = null;
     incident.log.unshift({ at: nowIso(), message: 'Command ended and incident cleared', type: 'termination' });
     incident.closedAt = nowIso();
     try { localStorage.setItem(LAST_CLOSED_KEY, JSON.stringify(incident)); } catch (_) {}
@@ -1673,6 +1724,13 @@
   }
 
   function bindEvents() {
+    $('resumeRestoredIncident').addEventListener('click', acknowledgeRestoredIncident);
+    $('reviewLatestFromRestore').addEventListener('click', () => {
+      const latest = state.latestAlert;
+      if (!latest || incidentKey(latest) === state.incident?.key) return;
+      showPendingAlert(latest);
+      $('viewDispatchButton').click();
+    });
     $('startLatestButton').addEventListener('click', () => state.latestAlert && createIncident(state.latestAlert));
     $('startManualButton').addEventListener('click', () => $('manualIncidentDialog').showModal());
     $('closeManualIncidentButton').addEventListener('click', () => $('manualIncidentDialog').close());
@@ -1863,7 +1921,7 @@
   });
 
   window.WTFD_COMMAND_TEST = {
-    cadFresh, mergeCadUnits,
+    cadFresh, mergeCadUnits, cadIndicator, restoredIncidentNeedsReview,
     parseUnits,
     parseAlertUnits,
     incidentKey,

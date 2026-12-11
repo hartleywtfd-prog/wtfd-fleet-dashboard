@@ -11,7 +11,9 @@ const element = () => ({
   innerHTML: '',
   className: '',
   classList: { add() {}, remove() {}, toggle() {} },
-  addEventListener() {},
+  handlers: {},
+  addEventListener(type, handler) { this.handlers[type] = handler; },
+  closest() { return this; },
   querySelectorAll() { return []; },
   showModal() {},
   close() {}
@@ -161,11 +163,35 @@ assert.equal(helpers.benchmarkResolved({ completedAt: null, notApplicableAt: '20
 for (const id of ['cancelManualIncidentButton', 'cancelAddPositionButton', 'cancelAddAssignmentButton']) {
   assert.match(html, new RegExp(`<button[^>]*id="${id}"[^>]*type="button"`));
 }
-assert.equal(helpers.PAGE_SIZES.assignment, 9);
+assert.equal(helpers.PAGE_SIZES.assignment, 4);
 assert.equal(helpers.PAGE_SIZES.bank, 9);
 assert.equal(helpers.PAGE_SIZES.benchmark, 4);
 assert.equal(helpers.pageSizeFor('benchmark'), 3);
 assert.match(html, /id="confirmRemoveBoardItemButton"/);
 assert.match(html, /id="benchmarkPageLabel"/);
 
+const reviewNow = Date.parse('2026-12-11T15:00:00Z');
+assert.equal(helpers.restoredIncidentNeedsReview({key:'old', startedAt:'2026-08-04T12:00:00Z'}, reviewNow), true);
+assert.equal(helpers.restoredIncidentNeedsReview({key:'recent', startedAt:'2026-12-11T14:00:00Z'}, reviewNow), false);
+assert.equal(helpers.restoredIncidentNeedsReview({key:'unknown'}, reviewNow), true);
+assert.equal(helpers.cadIndicator({incidentLinked:false, units:[]}, {key:'old'}).text, '● CAD ONLINE · NOT LINKED');
+assert.equal(helpers.cadIndicator({incidentLinked:true, units:[]}, {key:'recent'}).text, '● CAD LOOKUP · NO ASSIGNED UNITS');
+assert.equal(helpers.cadIndicator({incidentLinked:true, units:[{presentInLatestSnapshot:true,assigned:true}]}, {key:'recent'}).text, '● CAD LINKED');
+assert.deepEqual(Array.from(helpers.parseAlertUnits({units:'WT/M44'})), ['M44']);
+assert.match(html, /id="restoredIncidentBanner"/);
+// Restore a real-shaped saved incident without discarding its manual resources.
+const oldIncident = {key:'old-incident', schemaVersion:5, description:'TEST', cadCode:'OLD1',
+  startedAt:'2026-08-04T12:00:00Z', received:'2026-08-04T12:00:00Z',
+  units:[{name:'M44', assignmentId:'bank', status:'available', source:'Manual'}]};
+localStorage.setItem('wtfd-incident-command-v1', JSON.stringify(oldIncident));
+vm.runInContext(source, context);
+assert.equal(elements.get('restoredIncidentBanner').hidden, false);
+assert.equal(JSON.parse(localStorage.getItem('wtfd-incident-command-v2')).units[0].name, 'M44');
+assert.equal(localStorage.getItem('wtfd-incident-command-v1'), null);
+elements.get('resumeRestoredIncident').handlers.click();
+assert.equal(elements.get('restoredIncidentBanner').hidden, true);
+assert.equal(JSON.parse(localStorage.getItem('wtfd-incident-command-v2')).key, oldIncident.key);
+elements.get('clearIncidentButton').handlers.click();
+assert.equal(localStorage.getItem('wtfd-incident-command-v2'), null);
+assert.equal(localStorage.getItem('wtfd-incident-command-v1'), null);
 console.log('Incident command helper tests passed.');
