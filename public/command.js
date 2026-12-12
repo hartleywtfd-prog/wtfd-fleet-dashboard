@@ -1859,7 +1859,7 @@
     $('buildingButton').addEventListener('click', () => $('buildingDialog').showModal());
     $('closeBuildingButton').addEventListener('click', () => $('buildingDialog').close());
     $('doneBuildingButton').addEventListener('click', () => $('buildingDialog').close());
-    $('commandLogButton').addEventListener('click', () => { renderLog(); $('commandLogDialog').showModal(); });
+    $('commandLogButton').addEventListener('click', () => { renderLog(); $('commandLogDialog').showModal(); pollAccountability(true); });
     $('closeCommandLogButton').addEventListener('click', () => $('commandLogDialog').close());
     $('doneCommandLogButton').addEventListener('click', () => $('commandLogDialog').close());
     $('crewRosterButton').addEventListener('click', openCrewRoster);
@@ -1927,9 +1927,47 @@
   bindEvents();
   render();
   tick();
+  // No new tactical workspace row: place the link only inside Command Log.
+  let accountabilityBusy=false, accountabilityNext=0, accountabilityKey='';
+  async function pollAccountability(force=false){
+    const panel=$('accountabilityLogLink'), link=$('accountabilityOpen');
+    const incident=state.incident;
+    const key=String(incident?.cadCode||incident?.active911Id||'').trim().toUpperCase();
+    const hide=()=>{if(panel){panel.hidden=true;panel.style.display='none';}};
+    if(!incident||!panel||!/^[A-Z0-9-]{1,64}$/.test(key)){hide();accountabilityKey='';return}
+    if(key!==accountabilityKey){hide();accountabilityKey=key;accountabilityNext=0}
+    if(accountabilityBusy||(!force&&Date.now()<accountabilityNext))return;
+    accountabilityBusy=true;accountabilityNext=Date.now()+60000;
+    try{
+      const response=await fetch('/api/accountability?incident='+encodeURIComponent(key),{cache:'no-store',redirect:'error'});
+      if(state.incident!==incident)return;
+      if(!response.ok){hide();return}
+      const data=await response.json();
+      if(data.ready!==true){hide();return}
+      const seen=new Set(incident.log.map(e=>e.accountabilityEventId).filter(Boolean));
+      let added=false;
+      for(const event of data.events||[]){
+        if(typeof event.event_id!=='string'||!Array.isArray(event.messages))continue;
+        for(const [i,m] of event.messages.entries()){
+          const id=event.event_id+':'+i;
+          if(seen.has(id)||!Number.isFinite(m.at)||typeof m.message!=='string')continue;
+          incident.log.unshift({at:new Date(m.at).toISOString(),message:'Accountability — '+m.message,type:'update',accountabilityEventId:id});
+          seen.add(id);added=true;
+        }
+      }
+      if(added){incident.log.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));persist();renderLog();}
+      link.href='https://accountability.washingtontwpfire.org/?incident='+encodeURIComponent(key);
+      const s=data.summary;
+      $('accountabilitySummary').textContent=!s?'Not initiated':s.closed?'Closed':s.concerns?'ACCOUNTABILITY CONCERN':s.cycle?'PAR '+s.confirmed+'/'+s.required:s.paused?'PAR timer paused':s.deadline<=Date.now()?'PAR due':'Next PAR '+Math.ceil((s.deadline-Date.now())/60000)+' min';
+      panel.hidden=false;panel.style.display='';accountabilityNext=Date.now()+15000;
+    }catch{if(state.incident===incident)hide()}
+    finally{accountabilityBusy=false;}
+  }
   pollActive911();
   pollCad();
   loadCrewSense();
+  setInterval(pollAccountability,15000);
+  pollAccountability();
   setInterval(tick, 1000);
   setInterval(pollActive911, POLL_MS);
   setInterval(pollCad, POLL_MS);
@@ -1958,3 +1996,4 @@
     benchmarkResolved
   };
 })();
+

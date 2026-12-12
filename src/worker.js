@@ -9,7 +9,10 @@ import { onRequestGet as dashboard } from "../functions/api/dashboard.js";
 import { onRequestGet as readiness } from "../functions/api/readiness.js";
 import { onRequestGet as sync } from "../functions/api/sync.js";
 
+import { onRequestGet as accountability } from "../functions/api/accountability.js";
+
 const getHandlers = {
+  "/api/accountability": accountability,
   "/api/active911": active911,
   "/api/command-cad": command_cad,
   "/api/crewsense": crewsense,
@@ -55,3 +58,4 @@ export default {
     return asset;
   }
 };
+
