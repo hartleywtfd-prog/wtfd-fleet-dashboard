@@ -1951,14 +1951,14 @@
         for(const [i,m] of event.messages.entries()){
           const id=event.event_id+':'+i;
           if(seen.has(id)||!Number.isFinite(m.at)||typeof m.message!=='string')continue;
-          incident.log.unshift({at:new Date(m.at).toISOString(),message:'Accountability — '+m.message,type:'update',accountabilityEventId:id});
+          incident.log.unshift({at:new Date(m.at).toISOString(),message:(data.sourceTrust==='public-unverified'?'Public accountability (UNVERIFIED) — ':'Accountability — ')+m.message,type:'update',accountabilityEventId:id});
           seen.add(id);added=true;
         }
       }
       if(added){incident.log.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));persist();renderLog();}
       link.href='https://accountability.washingtontwpfire.org/?incident='+encodeURIComponent(key);
       const s=data.summary;
-      $('accountabilitySummary').textContent=!s?'Not initiated':s.closed?'Closed':s.concerns?'ACCOUNTABILITY CONCERN':s.cycle?'PAR '+s.confirmed+'/'+s.required:s.paused?'PAR timer paused':s.deadline<=Date.now()?'PAR due':'Next PAR '+Math.ceil((s.deadline-Date.now())/60000)+' min';
+      $('accountabilitySummary').textContent=(data.sourceTrust==='public-unverified'?'UNVERIFIED PUBLIC REPORT · ':'')+(!s?'Not initiated':s.closed?'Closed':s.concerns?'ACCOUNTABILITY CONCERN':s.cycle?'PAR '+s.confirmed+'/'+s.required:s.paused?'PAR timer paused':s.deadline<=Date.now()?'PAR due':'Next PAR '+Math.ceil((s.deadline-Date.now())/60000)+' min');
       panel.hidden=false;panel.style.display='';accountabilityNext=Date.now()+15000;
     }catch{if(state.incident===incident)hide()}
     finally{accountabilityBusy=false;}
